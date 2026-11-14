@@ -2,12 +2,72 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>the-shouting-game</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1a1a1f" />
+    <meta name="description" content="Shout to drive. A deep voice flattens the car, a high voice squeezes it thin." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚗</text></svg>" />
+    <title>The Shouting Game</title>
   </head>
   <body>
-    <div id="app"></div>
+    <video id="selfie" playsinline muted autoplay hidden></video>
+    <canvas id="scene"></canvas>
+
+    <div id="hud" hidden>
+      <div class="hud-left">
+        <div class="meter">
+          <svg class="mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke-width="2" stroke-linecap="round" /></svg>
+          <div class="bar"><div class="fill" id="meter-fill"></div></div>
+        </div>
+        <div class="meter-label"><span id="mode-label">treble or bass</span> <span id="pitch-label"></span></div>
+        <div class="lives" aria-label="Lives left">
+          <span class="car-icon" aria-hidden="true">🚗</span><span id="lives">3</span>
+        </div>
+      </div>
+      <div class="score" aria-label="Score"><span id="score">0</span></div>
+    </div>
+
+    <section class="overlay" id="menu">
+      <div class="card">
+        <h1>The Shouting Game</h1>
+        <p class="lede">Your voice drives the car. Shout to change its shape and get through the walls.</p>
+        <div class="rules">
+          <div class="rule bass">
+            <strong>Deep voice</strong>
+            <span>The car goes flat, so it slides under bridges</span>
+          </div>
+          <div class="rule treble">
+            <strong>High voice</strong>
+            <span>The car goes thin, so it squeezes through gaps</span>
+          </div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="selfie-toggle" checked /> Show my camera behind the road</label>
+        <button class="primary" id="start-mic">Start shouting</button>
+        <button class="secondary" id="calibrate">Tune to my voice</button>
+        <button class="link" id="start-keys">No mic? Play with arrow keys</button>
+        <p class="error" id="menu-error" hidden></p>
+      </div>
+    </section>
+
+    <section class="overlay" id="calibration" hidden>
+      <div class="card">
+        <h2 id="cal-title">Make a deep sound</h2>
+        <p class="lede" id="cal-hint">Hold a low "ohhh" until the bar fills</p>
+        <div class="progress"><div class="fill" id="cal-fill"></div></div>
+        <p class="pitch-readout" id="cal-pitch">&nbsp;</p>
+        <button class="secondary" id="cal-cancel">Cancel</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="over" hidden>
+      <div class="card">
+        <h2>Crashed out</h2>
+        <p class="big-score"><span id="final-score">0</span> walls</p>
+        <p class="lede" id="best-score"></p>
+        <button class="primary" id="again">Play again</button>
+        <button class="secondary" id="to-menu">Menu</button>
+      </div>
+    </section>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
