@@ -1,12 +1,12 @@
-# The Shouting Game
+# Squish & Squeak
 
-Shout to drive. A car races toward brick walls, and your voice changes its shape:
+A racing game you play with your voice. A car races toward brick walls, and your voice changes its shape:
 
-- **Deep voice (bass):** the car goes flat and wide, so it slides under low bridges.
-- **High voice (treble):** the car goes tall and thin, so it squeezes through narrow gaps.
+- **Low voice (squish):** the car goes flat and wide, so it slides under low bridges.
+- **High voice (squeak):** the car goes tall and thin, so it squeezes through narrow gaps.
 - **Silence:** the car returns to normal, which fits through neither.
 
-Three crashes and you're out. Turn on the camera option to have your face behind the road.
+Three crashes and you're out. The game only uses the microphone, and no audio is recorded or sent anywhere.
 
 ## Run it
 
@@ -18,7 +18,7 @@ npm run dev:phone    # HTTPS on your network, so a phone can use the mic
 
 Phones only allow the microphone on HTTPS. With `dev:phone`, open the `https://192.168.x.x:5173` address it prints and accept the self-signed certificate warning.
 
-No mic? Hold **↓** for flat and **↑** for thin.
+No mic? On a computer, hold **↓** to squish and **↑** to squeak.
 
 **Tune to my voice** on the menu records a low sound and a high sound and puts the bass/treble split between them. The default split is 320 Hz.
 
@@ -32,12 +32,20 @@ Custom events are sent from [src/analytics.ts](src/analytics.ts) and show under 
 
 | Event | Properties |
 | --- | --- |
-| `game_start` | `input` (mic/keyboard), `selfie`, `tuned` |
+| `game_start` | `input` (mic/keyboard), `tuned` |
 | `game_over` | `score`, `seconds`, `input`, `bridge_crashes`, `gap_crashes` |
 | `calibrated` | `low_hz`, `high_hz`, `split_hz` |
-| `mic_denied` / `camera_denied` | `reason` |
+| `mic_denied` | `reason` |
 
 Custom events need a Vercel plan that includes them (Pro or above). Page views work on every plan. In local dev the analytics script runs in debug mode and only logs to the console.
+
+## Share image
+
+`public/og.png` is the link preview. The share tags in `index.html` use `%SITE_URL%`, which is filled in at build time from Vercel's production domain. To use a custom domain, set a `SITE_URL` environment variable in Vercel (for example `https://squishandsqueak.com`).
+
+## Performance
+
+Built to run on low-end phones: cheap lighting, merged meshes (about 8 draw calls), render resolution capped at 1.5× and lowered automatically if frames drop, no rendering while menus are idle, and pitch detection downsampled to ~16 kHz and run 25 times a second.
 
 ## Code
 

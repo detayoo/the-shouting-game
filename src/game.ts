@@ -368,7 +368,7 @@ function buildObstacleGeometry(): Record<ObstacleKind | 'debris', THREE.BufferGe
   const bridge = mergeGeometries([
     place(bricksBox(pillarW, bridgeH, DEPTH.bridge), -px, bridgeH / 2),
     place(bricksBox(pillarW, bridgeH, DEPTH.bridge), px, bridgeH / 2),
-    place(bricksBox(ROAD_W + pillarW * 2, beamH, DEPTH.bridge), 0, BRIDGE_CLEARANCE + beamH / 2),
+    place(bricksBox(ROAD_W, beamH, DEPTH.bridge), 0, BRIDGE_CLEARANCE + beamH / 2),
   ])!
 
   const gapH = 1.9
