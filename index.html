@@ -8,6 +8,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚗</text></svg>" />
     <link rel="preload" href="/fonts/sans-900.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/sans-700.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/style.css" />
     <title>Squish &amp; Squeak</title>
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Squish &amp; Squeak" />
@@ -47,12 +48,13 @@
         <div class="chip mode" id="mode-label">Go low or high</div>
       </div>
       <div class="hud-right">
-        <div class="chip score" aria-label="Score"><span id="score">0</span></div>
-        <div class="lives" id="lives" aria-label="3 lives left">
-          <svg viewBox="-22 -26 44 28"><use href="#car" x="-22" y="-26" width="44" height="28" /></svg>
-          <svg viewBox="-22 -26 44 28"><use href="#car" x="-22" y="-26" width="44" height="28" /></svg>
-          <svg viewBox="-22 -26 44 28"><use href="#car" x="-22" y="-26" width="44" height="28" /></svg>
+        <div class="hud-top">
+          <div class="chip score" aria-label="Score"><span id="score">0</span></div>
+          <button class="pause-btn" id="pause" aria-label="Pause">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5" /><rect x="14" y="5" width="4" height="14" rx="1.5" /></svg>
+          </button>
         </div>
+        <div class="lives" id="lives" aria-label="3 lives left"></div>
       </div>
     </div>
 
@@ -82,6 +84,12 @@
             </div>
           </div>
 
+          <div class="difficulty" role="radiogroup" aria-label="Difficulty">
+            <label><input type="radio" name="difficulty" value="easy" /><span>Easy</span></label>
+            <label><input type="radio" name="difficulty" value="normal" checked /><span>Normal</span></label>
+            <label><input type="radio" name="difficulty" value="hard" /><span>Hard</span></label>
+          </div>
+
           <button class="btn primary" id="start-mic">Start shouting</button>
           <div class="row">
             <button class="btn secondary" id="calibrate">Tune to my voice</button>
@@ -98,8 +106,23 @@
         <h2 id="cal-title">Make a low sound</h2>
         <p class="body" id="cal-hint">Hold a deep “ohhh” until the bar fills</p>
         <div class="progress"><div class="fill" id="cal-fill"></div></div>
-        <p class="readout" id="cal-pitch">&nbsp;</p>
+        <div class="listen">
+          <div class="level"><div class="fill" id="cal-level"></div></div>
+          <p class="readout" id="cal-pitch">Listening…</p>
+        </div>
         <button class="btn secondary" id="cal-cancel">Cancel</button>
+      </div>
+    </section>
+
+    <section class="overlay dim" id="paused" hidden>
+      <div class="panel narrow">
+        <h2>Paused</h2>
+        <p class="body">Take a breath. Your run is waiting.</p>
+        <button class="btn primary" id="resume">Resume</button>
+        <div class="row">
+          <button class="btn secondary" id="restart">Restart</button>
+          <button class="btn secondary" id="pause-menu">Menu</button>
+        </div>
       </div>
     </section>
 

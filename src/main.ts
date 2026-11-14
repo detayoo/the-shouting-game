@@ -1,6 +1,6 @@
-import './style.css'
 import { initAnalytics, track } from './analytics'
-import { Game, type ObstacleKind, type Shape } from './game'
+import { KEYBOARD_CONTROLS } from './config'
+import { DIFFICULTY, Game, type Difficulty, type ObstacleKind, type Shape } from './game'
 import { median, Voice, type VoiceMode } from './voice'
 
 initAnalytics()
@@ -22,6 +22,8 @@ const ui = {
   calHint: $('cal-hint'),
   calFill: $('cal-fill'),
   calPitch: $('cal-pitch'),
+  calLevel: $('cal-level'),
+  paused: $('paused'),
   over: $('over'),
   finalScore: $('final-score'),
   best: $('best-score'),
@@ -44,9 +46,12 @@ const storage = {
   },
 }
 
-// Arrow keys mean nothing on a phone
+const params = new URLSearchParams(location.search)
+
+// Arrow keys: off unless switched on in config.ts (dev can add ?keys to test). Never on phones.
 const touchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches
-if (touchOnly) {
+const keyboardOn = (KEYBOARD_CONTROLS || (import.meta.env.DEV && params.has('keys'))) && !touchOnly
+if (!keyboardOn) {
   ui.startKeys.remove()
   document.querySelector<HTMLElement>('.row')!.style.gridTemplateColumns = '1fr'
 }
@@ -57,12 +62,30 @@ if (savedSplit > 0) voice.splitHz = savedSplit
 
 const DEFAULT_NOTE = ui.menuNote.textContent ?? ''
 let inputMethod: 'mic' | 'keyboard' = 'mic'
-let screen: 'menu' | 'calibrating' | 'playing' | 'over' = 'menu'
+let screen: 'menu' | 'calibrating' | 'playing' | 'paused' | 'over' = 'menu'
 let livesShown = 3
+
+const savedDifficulty = storage.get('difficulty')
+let difficulty: Difficulty = savedDifficulty && savedDifficulty in DIFFICULTY ? (savedDifficulty as Difficulty) : 'normal'
+document.querySelectorAll<HTMLInputElement>('input[name="difficulty"]').forEach((input) => {
+  input.checked = input.value === difficulty
+  input.addEventListener('change', () => {
+    difficulty = input.value as Difficulty
+    storage.set('difficulty', difficulty)
+  })
+})
+
+const CAR_ICON =
+  '<svg viewBox="-22 -26 44 28" aria-hidden="true"><use href="#car" x="-22" y="-26" width="44" height="28" /></svg>'
 
 const game = new Game($<HTMLCanvasElement>('scene'), {
   onScore: (s) => (ui.score.textContent = String(s)),
   onLives: (l) => {
+    // A fresh run: draw one car per life
+    if (l === DIFFICULTY[difficulty].lives) {
+      ui.lives.innerHTML = CAR_ICON.repeat(l)
+      livesShown = l
+    }
     const cars = ui.lives.querySelectorAll('svg')
     cars.forEach((car, i) => {
       car.classList.toggle('lost', i >= l)
@@ -82,6 +105,7 @@ const game = new Game($<HTMLCanvasElement>('scene'), {
       score: stats.score,
       seconds: Math.round(stats.seconds),
       input: inputMethod,
+      difficulty,
       bridge_crashes: stats.crashes.bridge,
       gap_crashes: stats.crashes.gap,
     })
@@ -91,7 +115,11 @@ const game = new Game($<HTMLCanvasElement>('scene'), {
 // Keyboard: hold Down to squish, Up to squeak. Works alongside the mic.
 const keys = new Set<string>()
 addEventListener('keydown', (e) => {
-  if (['ArrowUp', 'ArrowDown', 'w', 's'].includes(e.key)) {
+  if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+    togglePause()
+    return
+  }
+  if (keyboardOn && ['ArrowUp', 'ArrowDown', 'w', 's'].includes(e.key)) {
     keys.add(e.key)
     e.preventDefault()
   }
@@ -110,12 +138,35 @@ const MODE_TEXT: Record<VoiceMode, string> = { none: 'Go low or high', bass: 'Sq
 let currentMode: VoiceMode = 'none'
 game.getShape = () => SHAPE_FOR[currentMode]
 
-function show(which: 'menu' | 'calibration' | 'over' | 'hud') {
+function show(which: 'menu' | 'calibration' | 'over' | 'hud' | 'paused') {
   ui.menu.hidden = which !== 'menu'
   ui.calibration.hidden = which !== 'calibration'
   ui.over.hidden = which !== 'over'
-  ui.hud.hidden = which !== 'hud' && which !== 'over'
+  ui.paused.hidden = which !== 'paused'
+  ui.hud.hidden = which !== 'hud' && which !== 'over' && which !== 'paused'
 }
+
+function togglePause() {
+  if (screen === 'playing') {
+    game.pause()
+    screen = 'paused'
+    show('paused')
+    track('paused', { difficulty })
+  } else if (screen === 'paused') {
+    resume()
+  }
+}
+
+function resume() {
+  screen = 'playing'
+  show('hud')
+  game.resume()
+}
+
+// Leaving the tab or locking the phone pauses the run
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && screen === 'playing') togglePause()
+})
 
 // HUD + calibration tick. Only touches the DOM when something changed.
 const calibration = { step: 1 as 1 | 2, samples: [] as number[], low: 0 }
@@ -141,17 +192,26 @@ function tick() {
       ui.modeLabel.textContent = MODE_TEXT[currentMode]
       shownMode = currentMode
     }
-    if (screen === 'calibrating') calibrationTick(reading.pitch)
+    if (screen === 'calibrating') calibrationTick(reading.pitch, reading.level)
   }
   requestAnimationFrame(tick)
 }
 requestAnimationFrame(tick)
 
 let lastCalSample = 0
-function calibrationTick(pitch: number | null) {
-  ui.calPitch.textContent = pitch ? `${Math.round(pitch)} Hz` : ' '
+function calibrationTick(pitch: number | null, level: number) {
+  ui.calLevel.style.transform = `scaleX(${Math.min(1, level * 2).toFixed(2)})`
+  ui.calPitch.textContent = pitch
+    ? `Hearing you at ${Math.round(pitch)} Hz`
+    : level > 0.12
+      ? 'I hear you. Hold one steady note.'
+      : 'Listening…'
+  ui.calPitch.classList.toggle('heard', pitch !== null)
+  // Step 2 only counts notes clearly above the low one, so a held-over low sound can't spoil it
+  const tooLow = calibration.step === 2 && pitch !== null && pitch < calibration.low * 1.3
+  if (tooLow) ui.calPitch.textContent = `${Math.round(pitch)} Hz. Go higher!`
   const now = performance.now()
-  if (pitch && now - lastCalSample >= 40) {
+  if (pitch && !tooLow && now - lastCalSample >= 40) {
     calibration.samples.push(pitch)
     lastCalSample = now
   }
@@ -201,7 +261,7 @@ async function ensureMic() {
   } catch (err) {
     track('mic_denied', { reason: err instanceof Error ? err.name : 'unknown' })
     setNote(
-      touchOnly
+      touchOnly || !keyboardOn
         ? 'Couldn’t use the microphone. Allow it in your browser settings and try again.'
         : 'Couldn’t use the microphone. Allow it in your browser settings, or use the arrow keys.',
       true,
@@ -216,18 +276,23 @@ async function startGame(method: 'mic' | 'keyboard') {
   inputMethod = method
   screen = 'playing'
   show('hud')
-  game.start()
-  track('game_start', { input: method, tuned: storage.get('splitHz') !== null })
+  game.start(difficulty)
+  track('game_start', { input: method, difficulty, tuned: storage.get('splitHz') !== null })
 }
 
 $('start-mic').addEventListener('click', () => void startGame('mic'))
 ui.startKeys.addEventListener('click', () => void startGame('keyboard'))
 $('again').addEventListener('click', () => void startGame(inputMethod))
-$('to-menu').addEventListener('click', () => {
+function toMenu() {
   screen = 'menu'
   game.stop()
   show('menu')
-})
+}
+$('to-menu').addEventListener('click', toMenu)
+$('pause').addEventListener('click', togglePause)
+$('resume').addEventListener('click', resume)
+$('restart').addEventListener('click', () => void startGame(inputMethod))
+$('pause-menu').addEventListener('click', toMenu)
 
 $('calibrate').addEventListener('click', async () => {
   setNote('')
@@ -242,7 +307,6 @@ $('cal-cancel').addEventListener('click', () => {
 })
 
 // Dev only: /?pose=flat&walls=bridge:-1,gap:-30 freezes a transparent still for share images
-const params = new URLSearchParams(location.search)
 const poseShape = params.get('pose') as Shape | null
 if (import.meta.env.DEV && poseShape) {
   show('hud')

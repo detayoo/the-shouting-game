@@ -18,7 +18,11 @@ npm run dev:phone    # HTTPS on your network, so a phone can use the mic
 
 Phones only allow the microphone on HTTPS. With `dev:phone`, open the `https://192.168.x.x:5173` address it prints and accept the self-signed certificate warning.
 
-No mic? On a computer, hold **↓** to squish and **↑** to squeak.
+Pause any time with the pause button, **Esc** or **P**. Switching tabs or locking the phone also pauses.
+
+**Difficulty** (Easy, Normal, Hard) is picked on the menu and remembered. It changes speed, how fast it ramps up, spacing between walls, how forgiving the fit is, and lives (Easy gets 5). Tune the numbers in `DIFFICULTY` in [src/game.ts](src/game.ts).
+
+**Keyboard controls** are off. To turn them on, set `KEYBOARD_CONTROLS = true` in [src/config.ts](src/config.ts): on a computer, hold **↓** to squish and **↑** to squeak. In dev you can also add `?keys` to the URL.
 
 **Tune to my voice** on the menu records a low sound and a high sound and puts the bass/treble split between them. The default split is 320 Hz.
 
@@ -32,8 +36,9 @@ Custom events are sent from [src/analytics.ts](src/analytics.ts) and show under 
 
 | Event | Properties |
 | --- | --- |
-| `game_start` | `input` (mic/keyboard), `tuned` |
-| `game_over` | `score`, `seconds`, `input`, `bridge_crashes`, `gap_crashes` |
+| `game_start` | `input` (mic/keyboard), `difficulty`, `tuned` |
+| `game_over` | `score`, `seconds`, `input`, `difficulty`, `bridge_crashes`, `gap_crashes` |
+| `paused` | `difficulty` |
 | `calibrated` | `low_hz`, `high_hz`, `split_hz` |
 | `mic_denied` | `reason` |
 

@@ -50,6 +50,8 @@ export class Voice {
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     })
     this.ctx = new AudioContext()
+    // Some browsers start the context suspended; without this the game hears nothing
+    if (this.ctx.state === 'suspended') await this.ctx.resume()
     const src = this.ctx.createMediaStreamSource(this.stream)
     this.analyser = this.ctx.createAnalyser()
     this.analyser.fftSize = 2048

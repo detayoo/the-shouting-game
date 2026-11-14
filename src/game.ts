@@ -18,10 +18,30 @@ const ROAD_LEN = 260
 const BRIDGE_CLEARANCE = 0.7
 const GAP_WIDTH = 1.1
 const SPAWN_Z = -95
-const TOLERANCE = 0.06
-const START_SPEED = 15
-const MAX_SPEED = 32
-const START_LIVES = 3
+/** The first wall appears closer so the action starts quickly */
+const FIRST_SPAWN_Z = -48
+
+export type Difficulty = 'easy' | 'normal' | 'hard'
+
+interface Settings {
+  startSpeed: number
+  maxSpeed: number
+  /** Speed gained per second */
+  accel: number
+  /** Minimum seconds between walls, so there's always time to switch voice */
+  minGapSeconds: number
+  /** Starting distance between walls; shrinks as the score rises */
+  baseGap: number
+  /** How forgiving the fit check is, in world units */
+  tolerance: number
+  lives: number
+}
+
+export const DIFFICULTY: Record<Difficulty, Settings> = {
+  easy: { startSpeed: 11, maxSpeed: 22, accel: 0.2, minGapSeconds: 1.9, baseGap: 44, tolerance: 0.14, lives: 5 },
+  normal: { startSpeed: 15, maxSpeed: 32, accel: 0.35, minGapSeconds: 1.5, baseGap: 34, tolerance: 0.06, lives: 3 },
+  hard: { startSpeed: 19, maxSpeed: 40, accel: 0.5, minGapSeconds: 1.15, baseGap: 28, tolerance: 0.0, lives: 3 },
+}
 const DEPTH: Record<ObstacleKind, number> = { bridge: 1.6, gap: 6 }
 const CAM_Y = 5.2
 const CAM_Z = 8
@@ -70,7 +90,9 @@ export class Game {
   private clock = new THREE.Clock()
 
   private running = false
-  private speed = START_SPEED
+  private settings: Settings = DIFFICULTY.normal
+  private paused = false
+  private speed = DIFFICULTY.normal.startSpeed
   private distanceToNext = 40
   private shake = 0
   private flash = 0
@@ -135,6 +157,7 @@ export class Game {
     this.scene.add(this.shadow)
 
     this.setTransparent(false)
+    this.warmUp()
     this.resize()
     window.addEventListener('resize', () => this.resize())
     this.renderer.setAnimationLoop(() => this.frame())
@@ -148,24 +171,49 @@ export class Game {
     this.scene.fog = on ? null : new THREE.Fog(0xbfe3ff, 55, 100)
   }
 
-  start() {
+  start(difficulty: Difficulty) {
+    this.settings = DIFFICULTY[difficulty]
     for (const o of this.obstacles) this.scene.remove(o.group)
     for (const d of this.debris) this.scene.remove(d.mesh)
     this.obstacles = []
     this.debris = []
-    this.speed = START_SPEED
-    this.distanceToNext = 0
+    this.speed = this.settings.startSpeed
     this.stats = this.freshStats()
     this.car.rotation.set(0, 0, 0)
     this.events.onScore(0)
-    this.events.onLives(START_LIVES)
+    this.events.onLives(this.stats.lives)
     this.running = true
+    this.paused = false
+    this.posed = null
+    this.spawn(Math.random() < 0.5 ? 'bridge' : 'gap', FIRST_SPAWN_Z)
+    this.distanceToNext = this.nextGap()
     this.clock.getDelta()
   }
 
   stop() {
     this.running = false
+    this.paused = false
     this.posed = null
+  }
+
+  get isPaused() {
+    return this.paused
+  }
+
+  pause() {
+    if (!this.running) return
+    this.paused = true
+  }
+
+  resume() {
+    if (!this.paused) return
+    this.paused = false
+    this.clock.getDelta() // don't count the paused time as one huge frame
+  }
+
+  private nextGap() {
+    const { minGapSeconds, baseGap } = this.settings
+    return Math.max(this.speed * minGapSeconds, baseGap - this.stats.score * 0.6) + Math.random() * 10
   }
 
   private posed: Shape | null = null
@@ -188,7 +236,7 @@ export class Game {
   }
 
   private freshStats(): GameStats {
-    return { score: 0, lives: START_LIVES, seconds: 0, crashes: { bridge: 0, gap: 0 } }
+    return { score: 0, lives: this.settings.lives, seconds: 0, crashes: { bridge: 0, gap: 0 } }
   }
 
   private resize() {
@@ -199,6 +247,26 @@ export class Game {
     // Portrait phones: pull the camera back so the whole road width fits
     this.camera.fov = w / h < 0.8 ? 72 : 60
     this.camera.updateProjectionMatrix()
+    this.needsRender = true
+  }
+
+  /**
+   * Compile every shader and upload every texture up front. Otherwise the first
+   * wall causes a visible stall on slower phones while the GPU prepares it.
+   */
+  private warmUp() {
+    const meshes = [
+      new THREE.Mesh(this.geo.bridge, this.brickMat),
+      new THREE.Mesh(this.geo.gap, this.brickMat),
+      new THREE.Mesh(this.geo.debris, this.brickMat),
+    ]
+    meshes.forEach((m, i) => {
+      m.position.set(i * 8 - 8, 0, -30)
+      this.scene.add(m)
+    })
+    this.renderer.compile(this.scene, this.camera)
+    this.renderer.render(this.scene, this.camera)
+    meshes.forEach((m) => this.scene.remove(m))
     this.needsRender = true
   }
 
@@ -218,6 +286,7 @@ export class Game {
   }
 
   private frame() {
+    if (this.paused) return
     const rawDt = this.clock.getDelta()
     const dt = Math.min(rawDt, 0.05)
     const playing = this.running
@@ -225,7 +294,7 @@ export class Game {
 
     if (playing) {
       this.stats.seconds += dt
-      this.speed = Math.min(MAX_SPEED, this.speed + dt * 0.35)
+      this.speed = Math.min(this.settings.maxSpeed, this.speed + dt * this.settings.accel)
     } else {
       this.speed = Math.max(0, this.speed - dt * 25)
     }
@@ -247,8 +316,7 @@ export class Game {
       this.distanceToNext -= move
       if (this.distanceToNext <= 0) {
         this.spawn(Math.random() < 0.5 ? 'bridge' : 'gap')
-        // Gaps shrink a little as speed rises, but always leave time to switch voice
-        this.distanceToNext = Math.max(this.speed * 1.5, 34 - this.stats.score * 0.6) + Math.random() * 10
+        this.distanceToNext = this.nextGap()
       }
     }
 
@@ -266,7 +334,9 @@ export class Game {
       const overlapping = back > -CAR_L / 2 && front < CAR_L / 2
       if (!o.resolved && playing && overlapping) {
         const fits =
-          o.kind === 'bridge' ? carH <= BRIDGE_CLEARANCE + TOLERANCE : carW <= GAP_WIDTH + TOLERANCE
+          o.kind === 'bridge'
+            ? carH <= BRIDGE_CLEARANCE + this.settings.tolerance
+            : carW <= GAP_WIDTH + this.settings.tolerance
         if (!fits) this.crash(o)
       }
       if (!o.resolved && front > CAR_L / 2) {
@@ -318,10 +388,10 @@ export class Game {
     this.renderer.render(this.scene, this.camera)
   }
 
-  private spawn(kind: ObstacleKind) {
+  private spawn(kind: ObstacleKind, z = SPAWN_Z) {
     const group = new THREE.Group()
     group.add(new THREE.Mesh(this.geo[kind], this.brickMat))
-    group.position.z = SPAWN_Z
+    group.position.z = z
     group.scale.y = 0
     this.scene.add(group)
     this.obstacles.push({ kind, group, depth: DEPTH[kind], age: 0, resolved: false })

@@ -2,25 +2,25 @@
   font-family: 'Sans';
   src: url('/fonts/sans-400.woff2') format('woff2');
   font-weight: 400;
-  font-display: swap;
+  font-display: block;
 }
 @font-face {
   font-family: 'Sans';
   src: url('/fonts/sans-600.woff2') format('woff2');
   font-weight: 600;
-  font-display: swap;
+  font-display: block;
 }
 @font-face {
   font-family: 'Sans';
   src: url('/fonts/sans-700.woff2') format('woff2');
   font-weight: 700;
-  font-display: swap;
+  font-display: block;
 }
 @font-face {
   font-family: 'Sans';
   src: url('/fonts/sans-900.woff2') format('woff2');
   font-weight: 900;
-  font-display: swap;
+  font-display: block;
 }
 
 :root {
@@ -463,4 +463,124 @@ h2 {
   .btn {
     transition: none;
   }
+}
+
+/* Difficulty */
+.difficulty {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.difficulty label {
+  position: relative;
+  cursor: pointer;
+}
+
+.difficulty label + label {
+  border-left: var(--line);
+}
+
+.difficulty input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.difficulty span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--ink-soft);
+}
+
+.difficulty input:checked + span {
+  background: var(--ink);
+  color: #fff;
+  font-weight: 900;
+}
+
+.difficulty input:focus-visible + span {
+  outline: 3px solid var(--squish);
+  outline-offset: -6px;
+  border-radius: 10px;
+}
+
+/* Pause */
+.hud-top {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.pause-btn {
+  pointer-events: auto;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: var(--line);
+  background: var(--paper);
+  box-shadow: 0 3px 0 var(--ink);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.pause-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: var(--ink);
+}
+
+.pause-btn:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.pause-btn:focus-visible {
+  outline: 3px solid var(--squish);
+  outline-offset: 3px;
+}
+
+.overlay.dim {
+  background: rgba(27, 27, 47, 0.35);
+}
+
+/* Calibration listening feedback */
+.listen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.level {
+  width: 64px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--sky-light);
+  border: 2px solid var(--ink);
+  overflow: hidden;
+}
+
+.level .fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left;
+  transform: scaleX(0);
+  background: var(--ink);
+  transition: transform 60ms linear;
+}
+
+.readout.heard {
+  color: var(--ink);
 }
