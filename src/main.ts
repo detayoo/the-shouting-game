@@ -1,5 +1,6 @@
 import { initAnalytics, track } from './analytics'
 import { KEYBOARD_CONTROLS } from './config'
+import { renderShare } from './share'
 import { DIFFICULTY, Game, type Difficulty, type ObstacleKind, type Shape } from './game'
 import { median, Voice, type VoiceMode } from './voice'
 
@@ -99,7 +100,14 @@ const game = new Game($<HTMLCanvasElement>('scene'), {
     const best = Math.max(stats.score, Number(storage.get('best')) || 0)
     storage.set('best', String(best))
     ui.finalScore.textContent = String(stats.score)
-    ui.best.textContent = stats.score >= best && stats.score > 0 ? 'That’s a new best!' : `Your best: ${best}`
+    const isBest = stats.score >= best && stats.score > 0
+    ui.best.textContent = isBest ? 'That’s a new best!' : `Your best: ${best}`
+    // Sharing must never get in the way of the game-over screen
+    try {
+      renderShare($('share-row'), stats.score, difficulty, isBest)
+    } catch {
+      $('share-row').closest<HTMLElement>('.share')!.hidden = true
+    }
     setTimeout(() => show('over'), 700)
     track('game_over', {
       score: stats.score,

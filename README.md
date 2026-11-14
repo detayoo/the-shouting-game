@@ -41,10 +41,19 @@ Custom events are sent from [src/analytics.ts](src/analytics.ts) and show under 
 | `game_start` | `input` (mic/keyboard), `difficulty`, `tuned` |
 | `game_over` | `score`, `seconds`, `input`, `difficulty`, `bridge_crashes`, `gap_crashes` |
 | `paused` | `difficulty` |
+| `share` | `network` (x/threads/facebook/copy), `score`, `difficulty` |
 | `calibrated` | `low_hz`, `high_hz`, `split_hz` |
 | `mic_denied` | `reason` |
 
 Custom events need a Vercel plan that includes them (Pro or above). Page views work on every plan. In local dev the analytics script runs in debug mode and only logs to the console.
+
+## Sharing scores
+
+The game-over card has share buttons for X, Threads and Facebook, plus Copy (text and link, for WhatsApp, Instagram and the rest). Logic is in [src/share.ts](src/share.ts).
+
+- The shared link is read from the page's `og:url` tag, which is filled in from `SITE_URL` at build time. Shares from a preview deploy or localhost still point at the live site.
+- X gets the brag text plus the link. Threads gets the text with the link inside it. Facebook only accepts a link, so its post shows the share image and title instead of the text.
+- Each click is tracked as a `share` event with `network`, `score` and `difficulty`.
 
 ## Share image
 

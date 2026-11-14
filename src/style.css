@@ -584,3 +584,75 @@ h2 {
 .readout.heard {
   color: var(--ink);
 }
+
+/* Share */
+.share {
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+
+.share[hidden] {
+  display: none;
+}
+
+.share-label {
+  margin: 0;
+  font-weight: 900;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+
+.share-row {
+  display: grid;
+  grid-template-columns: repeat(3, 48px) 1fr;
+  gap: 8px;
+}
+
+.share-btn {
+  height: 48px;
+  border-radius: 14px;
+  border: var(--line);
+  box-shadow: 0 3px 0 var(--ink);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 900;
+  font-size: 16px;
+  transition: transform 80ms ease-out, box-shadow 80ms ease-out;
+}
+
+.share-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.share-btn.x,
+.share-btn.threads {
+  background: #000;
+}
+
+.share-btn.facebook {
+  background: #0866ff;
+}
+
+.share-btn.copy {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.share-btn:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.share-btn:focus-visible {
+  outline: 3px solid var(--squish);
+  outline-offset: 3px;
+}
