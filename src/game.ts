@@ -16,11 +16,13 @@ const ROAD_W = 4
 const ROAD_LEN = 260
 const BRIDGE_CLEARANCE = 0.7
 const GAP_WIDTH = 1.1
-const SPAWN_Z = -115
+const SPAWN_Z = -95
 const TOLERANCE = 0.06
-const START_SPEED = 13
+const START_SPEED = 15
 const MAX_SPEED = 32
 const START_LIVES = 3
+const CAM_Y = 5.2
+const CAM_Z = 8
 
 interface Obstacle {
   kind: ObstacleKind
@@ -84,8 +86,8 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
 
-    this.camera.position.set(0, 3.4, 7.5)
-    this.camera.lookAt(0, 0.6, -12)
+    this.camera.position.set(0, CAM_Y, CAM_Z)
+    this.camera.lookAt(0, 0, -14)
 
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a6a, 1.6))
     const sun = new THREE.DirectionalLight(0xffffff, 1.8)
@@ -135,7 +137,7 @@ export class Game {
   setSelfieBackground(on: boolean) {
     this.ground.visible = !on
     this.scene.background = on ? null : new THREE.Color(0xbfe3ff)
-    this.scene.fog = on ? null : new THREE.Fog(0xbfe3ff, 60, 125)
+    this.scene.fog = on ? null : new THREE.Fog(0xbfe3ff, 55, 100)
   }
 
   start() {
@@ -144,7 +146,7 @@ export class Game {
     this.obstacles = []
     this.debris = []
     this.speed = START_SPEED
-    this.distanceToNext = 30
+    this.distanceToNext = 0
     this.stats = this.freshStats()
     this.car.rotation.set(0, 0, 0)
     this.events.onScore(0)
@@ -254,7 +256,7 @@ export class Game {
     this.carPaint.emissive.setRGB(this.flash, 0, 0)
     this.shake = Math.max(0, this.shake - dt)
     const s = this.shake * 0.6
-    this.camera.position.set((Math.random() - 0.5) * s, 3.4 + (Math.random() - 0.5) * s, 7.5)
+    this.camera.position.set((Math.random() - 0.5) * s, CAM_Y + (Math.random() - 0.5) * s, CAM_Z)
 
     this.renderer.render(this.scene, this.camera)
   }
