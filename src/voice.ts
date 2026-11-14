@@ -12,6 +12,10 @@ const MIN_HZ = 70
 const MAX_HZ = 1100
 /** Keep the last voiced mode this long after the voice drops, so the car doesn't flicker */
 const HOLD_MS = 140
+/** Analyse at most this often. Voice changes slower than the screen refreshes. */
+const READ_EVERY_MS = 40
+/** Downsample to roughly this rate before pitch detection: ~9x less work */
+const TARGET_RATE = 16000
 
 /**
  * Microphone input with pitch detection.
@@ -28,7 +32,10 @@ export class Voice {
   private analyser: AnalyserNode | null = null
   private stream: MediaStream | null = null
   private buf = new Float32Array(2048)
+  private small = new Float32Array(0)
   private nsdf = new Float32Array(0)
+  private last: VoiceReading = { level: 0, pitch: null, mode: 'none' }
+  private lastReadAt = 0
   private recent: number[] = []
   private lastMode: VoiceMode = 'none'
   private lastVoicedAt = 0
@@ -60,17 +67,21 @@ export class Voice {
 
   read(): VoiceReading {
     if (!this.analyser || !this.ctx) return { level: 0, pitch: null, mode: 'none' }
+    const now = performance.now()
+    if (now - this.lastReadAt < READ_EVERY_MS) return this.last
+    this.lastReadAt = now
     this.analyser.getFloatTimeDomainData(this.buf)
 
     let sum = 0
     for (let i = 0; i < this.buf.length; i++) sum += this.buf[i] * this.buf[i]
     const rms = Math.sqrt(sum / this.buf.length)
     const level = Math.min(1, rms / 0.25)
-    const now = performance.now()
 
     let pitch: number | null = null
     if (rms > this.gate) {
-      const raw = this.detectPitch(this.ctx.sampleRate)
+      const factor = Math.max(1, Math.round(this.ctx.sampleRate / TARGET_RATE))
+      this.downsample(factor)
+      const raw = this.detectPitch(this.ctx.sampleRate / factor)
       if (raw !== null) {
         this.recent.push(raw)
         if (this.recent.length > 5) this.recent.shift()
@@ -87,11 +98,23 @@ export class Voice {
       this.lastMode = 'none'
     }
 
-    return { level, pitch, mode: this.lastMode }
+    this.last = { level, pitch, mode: this.lastMode }
+    return this.last
+  }
+
+  /** Average groups of samples: a cheap low-pass + decimate */
+  private downsample(factor: number) {
+    const n = Math.floor(this.buf.length / factor)
+    if (this.small.length !== n) this.small = new Float32Array(n)
+    for (let i = 0; i < n; i++) {
+      let acc = 0
+      for (let j = 0; j < factor; j++) acc += this.buf[i * factor + j]
+      this.small[i] = acc / factor
+    }
   }
 
   private detectPitch(sampleRate: number): number | null {
-    const x = this.buf
+    const x = this.small
     const minLag = Math.floor(sampleRate / MAX_HZ)
     const maxLag = Math.ceil(sampleRate / MIN_HZ)
     const n = x.length - maxLag

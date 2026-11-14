@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildCar, CAR_H, CAR_L, CAR_W } from './car'
 import { bricksBox, brickTexture, roadTexture, shadowTexture } from './textures'
 
@@ -21,6 +22,7 @@ const TOLERANCE = 0.06
 const START_SPEED = 15
 const MAX_SPEED = 32
 const START_LIVES = 3
+const DEPTH: Record<ObstacleKind, number> = { bridge: 1.6, gap: 6 }
 const CAM_Y = 5.2
 const CAM_Z = 8
 
@@ -57,10 +59,11 @@ export class Game {
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(60, 1, 0.1, 300)
   private car: THREE.Group
-  private carPaint: THREE.MeshStandardMaterial
+  private carPaint: THREE.MeshPhongMaterial
   private shadow: THREE.Mesh
   private roadTex: THREE.Texture
-  private brickMat: THREE.MeshStandardMaterial
+  private brickMat: THREE.MeshLambertMaterial
+  private geo: Record<ObstacleKind | 'debris', THREE.BufferGeometry>
   private ground: THREE.Mesh
   private obstacles: Obstacle[] = []
   private debris: Debris[] = []
@@ -72,6 +75,10 @@ export class Game {
   private shake = 0
   private flash = 0
   private stats: GameStats = this.freshStats()
+  private needsRender = true
+  private pixelRatio = 1
+  private slowTime = 0
+  private slowFrames = 0
 
   /** Polled every frame for the shape the player wants */
   getShape: () => Shape = () => 'normal'
@@ -82,8 +89,11 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, events: GameEvents) {
     this.canvas = canvas
     this.events = events
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    const dpr = window.devicePixelRatio || 1
+    // High-density screens don't need antialiasing, and it is costly on cheap GPUs
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: dpr < 1.5, alpha: true, powerPreference: 'default' })
+    this.pixelRatio = Math.min(dpr, 1.5)
+    this.renderer.setPixelRatio(this.pixelRatio)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
 
     this.camera.position.set(0, CAM_Y, CAM_Z)
@@ -97,22 +107,19 @@ export class Game {
     // Road: a raised slab, like a toy track floating over the room
     this.roadTex = roadTexture()
     this.roadTex.repeat.set(1, ROAD_LEN / 8)
-    const side = new THREE.MeshStandardMaterial({ color: 0x4b4b50 })
-    const top = new THREE.MeshStandardMaterial({ map: this.roadTex, roughness: 0.9 })
+    const side = new THREE.MeshLambertMaterial({ color: 0x4b4b50 })
+    const top = new THREE.MeshLambertMaterial({ map: this.roadTex })
     const road = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W, 0.4, ROAD_LEN), [side, side, top, side, side, side])
     road.position.set(0, -0.2, -ROAD_LEN / 2 + 12)
     this.scene.add(road)
 
-    // Ground, only shown when there's no selfie camera behind the scene
-    this.ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(400, 400),
-      new THREE.MeshStandardMaterial({ color: 0x9cc77a, roughness: 1 }),
-    )
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: 0x9cc77a }))
     this.ground.rotation.x = -Math.PI / 2
     this.ground.position.y = -0.4
     this.scene.add(this.ground)
 
-    this.brickMat = new THREE.MeshStandardMaterial({ map: brickTexture(), roughness: 0.95 })
+    this.brickMat = new THREE.MeshLambertMaterial({ map: brickTexture() })
+    this.geo = buildObstacleGeometry()
 
     const built = buildCar()
     this.car = built.car
@@ -127,14 +134,15 @@ export class Game {
     this.shadow.position.y = 0.01
     this.scene.add(this.shadow)
 
-    this.setSelfieBackground(false)
+    this.setTransparent(false)
     this.resize()
     window.addEventListener('resize', () => this.resize())
     this.renderer.setAnimationLoop(() => this.frame())
   }
 
-  /** With the selfie camera on, the 3D scene is transparent so the video shows through. */
-  setSelfieBackground(on: boolean) {
+  /** Transparent background, used to render share images. */
+  setTransparent(on: boolean) {
+    this.needsRender = true
     this.ground.visible = !on
     this.scene.background = on ? null : new THREE.Color(0xbfe3ff)
     this.scene.fog = on ? null : new THREE.Fog(0xbfe3ff, 55, 100)
@@ -176,6 +184,7 @@ export class Game {
       o.resolved = true
     }
     this.posed = shape
+    this.needsRender = true
   }
 
   private freshStats(): GameStats {
@@ -190,11 +199,29 @@ export class Game {
     // Portrait phones: pull the camera back so the whole road width fits
     this.camera.fov = w / h < 0.8 ? 72 : 60
     this.camera.updateProjectionMatrix()
+    this.needsRender = true
+  }
+
+  /** Drop the render resolution if the device can't keep up. */
+  private adaptQuality(rawDt: number) {
+    this.slowTime += rawDt
+    this.slowFrames++
+    if (this.slowFrames < 90) return
+    const avg = this.slowTime / this.slowFrames
+    this.slowTime = 0
+    this.slowFrames = 0
+    if (avg > 1 / 40 && this.pixelRatio > 0.75) {
+      this.pixelRatio = Math.max(0.75, this.pixelRatio - 0.25)
+      this.renderer.setPixelRatio(this.pixelRatio)
+      this.resize()
+    }
   }
 
   private frame() {
-    const dt = Math.min(this.clock.getDelta(), 0.05)
+    const rawDt = this.clock.getDelta()
+    const dt = Math.min(rawDt, 0.05)
     const playing = this.running
+    if (playing) this.adaptQuality(rawDt)
 
     if (playing) {
       this.stats.seconds += dt
@@ -277,40 +304,27 @@ export class Game {
     const s = this.shake * 0.6
     this.camera.position.set((Math.random() - 0.5) * s, CAM_Y + (Math.random() - 0.5) * s, CAM_Z)
 
+    // Nothing moving (menus): skip drawing to save battery and keep the UI smooth
+    const settled =
+      !playing &&
+      this.speed === 0 &&
+      this.debris.length === 0 &&
+      this.flash === 0 &&
+      this.shake === 0 &&
+      Math.abs(this.car.scale.x - target.x) < 0.001 &&
+      Math.abs(this.car.scale.y - target.y) < 0.001
+    if (settled && !this.needsRender) return
+    this.needsRender = false
     this.renderer.render(this.scene, this.camera)
   }
 
   private spawn(kind: ObstacleKind) {
     const group = new THREE.Group()
-    let depth: number
-    if (kind === 'bridge') {
-      depth = 1.6
-      const pillarW = 1.4
-      const height = 2.3
-      const px = ROAD_W / 2 + pillarW / 2
-      for (const x of [-px, px]) {
-        const pillar = new THREE.Mesh(bricksBox(pillarW, height, depth), this.brickMat)
-        pillar.position.set(x, height / 2, 0)
-        group.add(pillar)
-      }
-      const beamH = height - BRIDGE_CLEARANCE
-      const beam = new THREE.Mesh(bricksBox(ROAD_W + pillarW * 2, beamH, depth), this.brickMat)
-      beam.position.set(0, BRIDGE_CLEARANCE + beamH / 2, 0)
-      group.add(beam)
-    } else {
-      depth = 6
-      const height = 1.9
-      const wallW = ROAD_W / 2 - GAP_WIDTH / 2 + 1.6 // overhangs the road edge
-      for (const sign of [-1, 1]) {
-        const wall = new THREE.Mesh(bricksBox(wallW, height, depth), this.brickMat)
-        wall.position.set(sign * (GAP_WIDTH / 2 + wallW / 2), height / 2, 0)
-        group.add(wall)
-      }
-    }
+    group.add(new THREE.Mesh(this.geo[kind], this.brickMat))
     group.position.z = SPAWN_Z
     group.scale.y = 0
     this.scene.add(group)
-    this.obstacles.push({ kind, group, depth, age: 0, resolved: false })
+    this.obstacles.push({ kind, group, depth: DEPTH[kind], age: 0, resolved: false })
   }
 
   private crash(o: Obstacle) {
@@ -324,9 +338,8 @@ export class Game {
     this.car.rotation.y = (Math.random() < 0.5 ? -1 : 1) * 0.5
 
     // Burst the wall into bricks
-    const geo = new THREE.BoxGeometry(0.5, 0.25, 0.3)
-    for (let i = 0; i < 26; i++) {
-      const mesh = new THREE.Mesh(geo, this.brickMat)
+    for (let i = 0; i < 14; i++) {
+      const mesh = new THREE.Mesh(this.geo.debris, this.brickMat)
       mesh.position.set((Math.random() - 0.5) * ROAD_W, 0.3 + Math.random() * 1.6, o.group.position.z)
       this.scene.add(mesh)
       this.debris.push({
@@ -342,4 +355,29 @@ export class Game {
       this.events.onGameOver({ ...this.stats, crashes: { ...this.stats.crashes } })
     }
   }
+}
+
+/** Each obstacle is one merged mesh, built once and shared by every wall. */
+function buildObstacleGeometry(): Record<ObstacleKind | 'debris', THREE.BufferGeometry> {
+  const place = (g: THREE.BufferGeometry, x: number, y: number) => g.translate(x, y, 0)
+
+  const pillarW = 1.4
+  const bridgeH = 2.3
+  const px = ROAD_W / 2 + pillarW / 2
+  const beamH = bridgeH - BRIDGE_CLEARANCE
+  const bridge = mergeGeometries([
+    place(bricksBox(pillarW, bridgeH, DEPTH.bridge), -px, bridgeH / 2),
+    place(bricksBox(pillarW, bridgeH, DEPTH.bridge), px, bridgeH / 2),
+    place(bricksBox(ROAD_W + pillarW * 2, beamH, DEPTH.bridge), 0, BRIDGE_CLEARANCE + beamH / 2),
+  ])!
+
+  const gapH = 1.9
+  const wallW = ROAD_W / 2 - GAP_WIDTH / 2 + 1.6 // overhangs the road edge
+  const wx = GAP_WIDTH / 2 + wallW / 2
+  const gap = mergeGeometries([
+    place(bricksBox(wallW, gapH, DEPTH.gap), -wx, gapH / 2),
+    place(bricksBox(wallW, gapH, DEPTH.gap), wx, gapH / 2),
+  ])!
+
+  return { bridge, gap, debris: new THREE.BoxGeometry(0.5, 0.25, 0.3) }
 }

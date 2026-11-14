@@ -1,6 +1,6 @@
 import './style.css'
 import { initAnalytics, track } from './analytics'
-import { Game, type Shape } from './game'
+import { Game, type ObstacleKind, type Shape } from './game'
 import { median, Voice, type VoiceMode } from './voice'
 
 initAnalytics()
@@ -8,18 +8,16 @@ initAnalytics()
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 const ui = {
-  selfie: $<HTMLVideoElement>('selfie'),
   hud: $('hud'),
   meterFill: $('meter-fill'),
   modeLabel: $('mode-label'),
-  pitchLabel: $('pitch-label'),
   lives: $('lives'),
-  livesBox: document.querySelector<HTMLElement>('.lives')!,
   score: $('score'),
   menu: $('menu'),
-  menuError: $('menu-error'),
-  selfieToggle: $<HTMLInputElement>('selfie-toggle'),
+  menuNote: $('menu-note'),
+  startKeys: $('start-keys'),
   calibration: $('calibration'),
+  calStep: $('cal-step'),
   calTitle: $('cal-title'),
   calHint: $('cal-hint'),
   calFill: $('cal-fill'),
@@ -46,29 +44,39 @@ const storage = {
   },
 }
 
+// Arrow keys mean nothing on a phone
+const touchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches
+if (touchOnly) {
+  ui.startKeys.remove()
+  document.querySelector<HTMLElement>('.row')!.style.gridTemplateColumns = '1fr'
+}
+
 const voice = new Voice()
 const savedSplit = Number(storage.get('splitHz'))
 if (savedSplit > 0) voice.splitHz = savedSplit
 
+const DEFAULT_NOTE = ui.menuNote.textContent ?? ''
 let inputMethod: 'mic' | 'keyboard' = 'mic'
 let screen: 'menu' | 'calibrating' | 'playing' | 'over' = 'menu'
+let livesShown = 3
 
 const game = new Game($<HTMLCanvasElement>('scene'), {
   onScore: (s) => (ui.score.textContent = String(s)),
   onLives: (l) => {
-    if (Number(ui.lives.textContent) > l) {
-      ui.livesBox.classList.remove('hit')
-      void ui.livesBox.offsetWidth
-      ui.livesBox.classList.add('hit')
-    }
-    ui.lives.textContent = String(l)
+    const cars = ui.lives.querySelectorAll('svg')
+    cars.forEach((car, i) => {
+      car.classList.toggle('lost', i >= l)
+      car.classList.toggle('just-lost', i >= l && i < livesShown)
+    })
+    livesShown = l
+    ui.lives.setAttribute('aria-label', `${l} ${l === 1 ? 'life' : 'lives'} left`)
   },
   onGameOver: (stats) => {
     screen = 'over'
     const best = Math.max(stats.score, Number(storage.get('best')) || 0)
     storage.set('best', String(best))
     ui.finalScore.textContent = String(stats.score)
-    ui.best.textContent = stats.score >= best && stats.score > 0 ? 'New best!' : `Best: ${best}`
+    ui.best.textContent = stats.score >= best && stats.score > 0 ? 'That’s a new best!' : `Your best: ${best}`
     setTimeout(() => show('over'), 700)
     track('game_over', {
       score: stats.score,
@@ -80,7 +88,7 @@ const game = new Game($<HTMLCanvasElement>('scene'), {
   },
 })
 
-// Keyboard: hold Down for flat (bass), Up for thin (treble). Works alongside the mic.
+// Keyboard: hold Down to squish, Up to squeak. Works alongside the mic.
 const keys = new Set<string>()
 addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'w', 's'].includes(e.key)) {
@@ -98,6 +106,7 @@ function keyMode(): VoiceMode {
 }
 
 const SHAPE_FOR: Record<VoiceMode, Shape> = { none: 'normal', bass: 'flat', treble: 'thin' }
+const MODE_TEXT: Record<VoiceMode, string> = { none: 'Go low or high', bass: 'Squish!', treble: 'Squeak!' }
 let currentMode: VoiceMode = 'none'
 game.getShape = () => SHAPE_FOR[currentMode]
 
@@ -108,30 +117,44 @@ function show(which: 'menu' | 'calibration' | 'over' | 'hud') {
   ui.hud.hidden = which !== 'hud' && which !== 'over'
 }
 
-// HUD + calibration tick
-const calibration = { step: 0 as 0 | 1 | 2, samples: [] as number[], low: 0 }
-const CAL_SAMPLES = 40
+// HUD + calibration tick. Only touches the DOM when something changed.
+const calibration = { step: 1 as 1 | 2, samples: [] as number[], low: 0 }
+const CAL_SAMPLES = 30
+let shownMode: VoiceMode | null = null
+let shownLevel = -1
 
 function tick() {
-  const reading = voice.read()
-  const km = keyMode()
-  currentMode = km !== 'none' ? km : reading.mode
-  const level = km !== 'none' ? 0.8 : reading.level
+  if (screen === 'playing' || screen === 'calibrating') {
+    const reading = voice.read()
+    const km = keyMode()
+    currentMode = km !== 'none' ? km : reading.mode
+    const level = km !== 'none' ? 0.8 : Math.max(reading.level, currentMode === 'none' ? 0 : 0.2)
+    const rounded = Math.round(level * 20) / 20
 
-  ui.meterFill.style.width = `${Math.round(Math.max(level, currentMode === 'none' ? 0 : 0.15) * 100)}%`
-  ui.meterFill.className = `fill ${currentMode === 'none' ? '' : currentMode}`
-  ui.modeLabel.textContent =
-    currentMode === 'bass' ? 'BASS: flat' : currentMode === 'treble' ? 'TREBLE: thin' : 'treble or bass'
-  ui.pitchLabel.textContent = reading.pitch ? `${Math.round(reading.pitch)} Hz` : ''
-
-  if (screen === 'calibrating') calibrationTick(reading.pitch)
+    if (rounded !== shownLevel) {
+      ui.meterFill.style.transform = `scaleX(${rounded})`
+      shownLevel = rounded
+    }
+    if (currentMode !== shownMode) {
+      ui.meterFill.className = `fill ${currentMode}`
+      ui.modeLabel.className = `chip mode ${currentMode}`
+      ui.modeLabel.textContent = MODE_TEXT[currentMode]
+      shownMode = currentMode
+    }
+    if (screen === 'calibrating') calibrationTick(reading.pitch)
+  }
   requestAnimationFrame(tick)
 }
 requestAnimationFrame(tick)
 
+let lastCalSample = 0
 function calibrationTick(pitch: number | null) {
   ui.calPitch.textContent = pitch ? `${Math.round(pitch)} Hz` : ' '
-  if (pitch) calibration.samples.push(pitch)
+  const now = performance.now()
+  if (pitch && now - lastCalSample >= 40) {
+    calibration.samples.push(pitch)
+    lastCalSample = now
+  }
   ui.calFill.style.width = `${Math.min(100, (calibration.samples.length / CAL_SAMPLES) * 100)}%`
   if (calibration.samples.length < CAL_SAMPLES) return
 
@@ -139,20 +162,13 @@ function calibrationTick(pitch: number | null) {
   calibration.samples = []
   if (calibration.step === 1) {
     calibration.low = m
-    calibration.step = 2
-    ui.calTitle.textContent = 'Now a high sound'
-    ui.calHint.textContent = 'Hold a squeaky "eeee" until the bar fills'
-    ui.calFill.style.background = 'var(--treble)'
+    setCalStep(2, 'Now a high sound', 'Hold a squeaky “eeee” until the bar fills')
     return
   }
 
   const high = m
   if (high <= calibration.low * 1.25) {
-    // Too close together: try again with a bigger difference
-    calibration.step = 1
-    ui.calTitle.textContent = 'Go further apart'
-    ui.calHint.textContent = 'Those sounded alike. Try a deeper low sound, then a much higher one.'
-    ui.calFill.style.background = 'var(--bass)'
+    setCalStep(1, 'Try a bigger gap', 'Those sounded alike. Go deeper for the low one, then much higher.')
     return
   }
   voice.splitHz = Math.round(Math.sqrt(calibration.low * high))
@@ -160,13 +176,22 @@ function calibrationTick(pitch: number | null) {
   track('calibrated', { low_hz: Math.round(calibration.low), high_hz: Math.round(high), split_hz: voice.splitHz })
   screen = 'menu'
   show('menu')
-  setError(`Tuned. Below ${voice.splitHz} Hz counts as deep, above counts as high.`, false)
+  setNote(`Tuned to your voice. Below ${voice.splitHz} Hz squishes, above squeaks.`)
 }
 
-function setError(msg: string, isError = true) {
-  ui.menuError.textContent = msg
-  ui.menuError.style.color = isError ? '' : 'var(--muted)'
-  ui.menuError.hidden = !msg
+function setCalStep(step: 1 | 2, title: string, hint: string) {
+  calibration.step = step
+  calibration.samples = []
+  ui.calStep.textContent = `Step ${step} of 2`
+  ui.calTitle.textContent = title
+  ui.calHint.textContent = hint
+  ui.calFill.style.width = '0%'
+  ui.calFill.style.background = step === 1 ? 'var(--squish)' : 'var(--squeak)'
+}
+
+function setNote(msg: string, isError = false) {
+  ui.menuNote.textContent = msg || DEFAULT_NOTE
+  ui.menuNote.classList.toggle('error', isError)
 }
 
 async function ensureMic() {
@@ -175,46 +200,28 @@ async function ensureMic() {
     return true
   } catch (err) {
     track('mic_denied', { reason: err instanceof Error ? err.name : 'unknown' })
-    setError('Couldn’t use the microphone. Allow mic access in your browser settings, or play with arrow keys.')
+    setNote(
+      touchOnly
+        ? 'Couldn’t use the microphone. Allow it in your browser settings and try again.'
+        : 'Couldn’t use the microphone. Allow it in your browser settings, or use the arrow keys.',
+      true,
+    )
     return false
   }
 }
 
-let cameraStream: MediaStream | null = null
-async function applySelfie() {
-  const want = ui.selfieToggle.checked
-  if (want && !cameraStream) {
-    try {
-      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
-      ui.selfie.srcObject = cameraStream
-    } catch (err) {
-      track('camera_denied', { reason: err instanceof Error ? err.name : 'unknown' })
-      ui.selfieToggle.checked = false
-    }
-  }
-  if (!ui.selfieToggle.checked && cameraStream) {
-    cameraStream.getTracks().forEach((t) => t.stop())
-    cameraStream = null
-    ui.selfie.srcObject = null
-  }
-  const on = cameraStream !== null
-  ui.selfie.hidden = !on
-  game.setSelfieBackground(on)
-}
-
 async function startGame(method: 'mic' | 'keyboard') {
-  setError('')
+  setNote('')
   if (method === 'mic' && !(await ensureMic())) return
   inputMethod = method
-  await applySelfie()
   screen = 'playing'
   show('hud')
   game.start()
-  track('game_start', { input: method, selfie: cameraStream !== null, tuned: storage.get('splitHz') !== null })
+  track('game_start', { input: method, tuned: storage.get('splitHz') !== null })
 }
 
 $('start-mic').addEventListener('click', () => void startGame('mic'))
-$('start-keys').addEventListener('click', () => void startGame('keyboard'))
+ui.startKeys.addEventListener('click', () => void startGame('keyboard'))
 $('again').addEventListener('click', () => void startGame(inputMethod))
 $('to-menu').addEventListener('click', () => {
   screen = 'menu'
@@ -223,13 +230,9 @@ $('to-menu').addEventListener('click', () => {
 })
 
 $('calibrate').addEventListener('click', async () => {
-  setError('')
+  setNote('')
   if (!(await ensureMic())) return
-  calibration.step = 1
-  calibration.samples = []
-  ui.calTitle.textContent = 'Make a deep sound'
-  ui.calHint.textContent = 'Hold a low "ohhh" until the bar fills'
-  ui.calFill.style.background = 'var(--bass)'
+  setCalStep(1, 'Make a low sound', 'Hold a deep “ohhh” until the bar fills')
   screen = 'calibrating'
   show('calibration')
 })
@@ -244,13 +247,13 @@ const poseShape = params.get('pose') as Shape | null
 if (import.meta.env.DEV && poseShape) {
   show('hud')
   ui.hud.hidden = true
-  game.setSelfieBackground(true)
+  game.setTransparent(true)
   const walls = (params.get('walls') ?? '')
     .split(',')
     .filter(Boolean)
     .map((w) => {
       const [kind, z] = w.split(':')
-      return { kind: kind as 'bridge' | 'gap', z: Number(z) }
+      return { kind: kind as ObstacleKind, z: Number(z) }
     })
   game.pose(poseShape, walls)
 }
