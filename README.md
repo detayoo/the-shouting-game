@@ -1,5 +1,7 @@
 # Squish & Squeak
 
+Play it at **[squish-and-squeak.adedigba.online](https://squish-and-squeak.adedigba.online)**.
+
 A racing game you play with your voice. A car races toward brick walls, and your voice changes its shape:
 
 - **Low voice (squish):** the car goes flat and wide, so it slides under low bridges.
@@ -46,7 +48,7 @@ Custom events need a Vercel plan that includes them (Pro or above). Page views w
 
 ## Share image
 
-`public/og.png` is the link preview. The share tags in `index.html` use `%SITE_URL%`, which is filled in at build time from Vercel's production domain. To use a custom domain, set a `SITE_URL` environment variable in Vercel (for example `https://squishandsqueak.com`).
+`public/og.png` is the link preview. The share tags in `index.html` use `%SITE_URL%`, which is filled in at build time from Vercel's production domain. To use a custom domain, set a `SITE_URL` environment variable in Vercel (here: `https://squish-and-squeak.adedigba.online`).
 
 ## Performance
 
