@@ -237,3 +237,20 @@ $('cal-cancel').addEventListener('click', () => {
   screen = 'menu'
   show('menu')
 })
+
+// Dev only: /?pose=flat&walls=bridge:-1,gap:-30 freezes a transparent still for share images
+const params = new URLSearchParams(location.search)
+const poseShape = params.get('pose') as Shape | null
+if (import.meta.env.DEV && poseShape) {
+  show('hud')
+  ui.hud.hidden = true
+  game.setSelfieBackground(true)
+  const walls = (params.get('walls') ?? '')
+    .split(',')
+    .filter(Boolean)
+    .map((w) => {
+      const [kind, z] = w.split(':')
+      return { kind: kind as 'bridge' | 'gap', z: Number(z) }
+    })
+  game.pose(poseShape, walls)
+}

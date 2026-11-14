@@ -3,7 +3,7 @@ import { buildCar, CAR_H, CAR_L, CAR_W } from './car'
 import { bricksBox, brickTexture, roadTexture, shadowTexture } from './textures'
 
 export type Shape = 'normal' | 'flat' | 'thin'
-type ObstacleKind = 'bridge' | 'gap'
+export type ObstacleKind = 'bridge' | 'gap'
 
 /** Car scale for each shape. Normal fits through neither obstacle. */
 const SHAPES: Record<Shape, { x: number; y: number }> = {
@@ -157,6 +157,25 @@ export class Game {
 
   stop() {
     this.running = false
+    this.posed = null
+  }
+
+  private posed: Shape | null = null
+
+  /** Freeze a still scene (used to render share images in dev). */
+  pose(shape: Shape, walls: { kind: ObstacleKind; z: number }[]) {
+    this.running = false
+    this.speed = 0
+    for (const o of this.obstacles) this.scene.remove(o.group)
+    this.obstacles = []
+    for (const w of walls) {
+      this.spawn(w.kind)
+      const o = this.obstacles[this.obstacles.length - 1]
+      o.group.position.z = w.z
+      o.age = 1
+      o.resolved = true
+    }
+    this.posed = shape
   }
 
   private freshStats(): GameStats {
@@ -187,7 +206,7 @@ export class Game {
     this.roadTex.offset.y += move / 8
 
     // Car shape: smooth toward the target scale
-    const target = SHAPES[playing ? this.getShape() : 'normal']
+    const target = SHAPES[this.posed ?? (playing ? this.getShape() : 'normal')]
     const k = 1 - Math.exp(-dt * 16)
     this.car.scale.x += (target.x - this.car.scale.x) * k
     this.car.scale.y += (target.y - this.car.scale.y) * k
