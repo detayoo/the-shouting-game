@@ -92,13 +92,44 @@
 
           <button class="btn primary" id="start-mic">Start shouting</button>
           <div class="row">
+            <button class="btn secondary" id="how-to-open" aria-haspopup="dialog">How to play</button>
             <button class="btn secondary" id="calibrate">Tune to my voice</button>
-            <button class="btn secondary" id="start-keys">Use arrow keys</button>
+            <button class="btn secondary wide" id="start-keys">Use arrow keys</button>
           </div>
           <p class="note" id="menu-note">Uses your microphone only. Nothing is recorded or sent anywhere.</p>
         </div>
       </div>
     </section>
+
+    <dialog class="how-to" id="how-to" aria-labelledby="how-to-title">
+      <div class="panel">
+        <div class="how-to-head">
+          <h2 id="how-to-title">How to play</h2>
+          <button class="close-btn" id="how-to-close" aria-label="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <video
+          class="how-to-video"
+          id="how-to-video"
+          src="/video/how-to-play.mp4"
+          poster="/video/how-to-play.jpg"
+          width="720"
+          height="1280"
+          preload="none"
+          controls
+          playsinline
+        ></video>
+        <ol class="steps">
+          <li><span><strong>Allow the microphone</strong> when your browser asks.</span></li>
+          <li class="squish"><span><strong>Low voice</strong> (a deep “ohhh”) squishes the car flat to slide under bridges.</span></li>
+          <li class="squeak"><span><strong>High voice</strong> (a squeaky “eeee”) squeezes it thin to fit through gaps.</span></li>
+          <li><span><strong>Stay quiet</strong> and the car goes back to normal, which fits through neither.</span></li>
+        </ol>
+        <p class="body">Mixing them up? Tap <strong>Tune to my voice</strong> first.</p>
+        <button class="btn primary" id="how-to-done">Got it</button>
+      </div>
+    </dialog>
 
     <section class="overlay" id="calibration" hidden>
       <div class="panel narrow">

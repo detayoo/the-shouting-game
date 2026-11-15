@@ -26,6 +26,8 @@ Pause any time with the pause button, **Esc** or **P**. Switching tabs or lockin
 
 **Keyboard controls** are off. To turn them on, set `KEYBOARD_CONTROLS = true` in [src/config.ts](src/config.ts): on a computer, hold **↓** to squish and **↑** to squeak. In dev you can also add `?keys` to the URL.
 
+**How to play** on the menu opens a modal with the demo video (`public/video/how-to-play.mp4`) and the rules. The video only downloads when someone opens it.
+
 **Tune to my voice** on the menu records a low sound and a high sound and puts the bass/treble split between them. The default split is 320 Hz.
 
 ## Deploy and analytics (Vercel)
@@ -42,6 +44,7 @@ Custom events are sent from [src/analytics.ts](src/analytics.ts) and show under 
 | `game_over` | `score`, `seconds`, `input`, `difficulty`, `bridge_crashes`, `gap_crashes` |
 | `paused` | `difficulty` |
 | `share` | `network` (x/threads/facebook/copy), `score`, `difficulty` |
+| `how_to_play` | none |
 | `calibrated` | `low_hz`, `high_hz`, `split_hz` |
 | `mic_denied` | `reason` |
 

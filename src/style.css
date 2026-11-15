@@ -656,3 +656,134 @@ h2 {
   outline: 3px solid var(--squish);
   outline-offset: 3px;
 }
+
+.btn.wide {
+  grid-column: 1 / -1;
+}
+
+/* How to play */
+.how-to {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  width: min(100% - 32px, 400px);
+  max-width: none;
+  max-height: calc(100% - 32px);
+  overflow: visible;
+  color: var(--ink);
+}
+
+.how-to[open] {
+  display: block;
+}
+
+.how-to::backdrop {
+  background: rgba(27, 27, 47, 0.55);
+}
+
+.how-to .panel {
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.how-to-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.close-btn {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 50%;
+  border: var(--line);
+  background: var(--paper);
+  box-shadow: 0 3px 0 var(--ink);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.close-btn svg {
+  width: 18px;
+  height: 18px;
+  stroke: var(--ink);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.close-btn:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.close-btn:focus-visible {
+  outline: 3px solid var(--squish);
+  outline-offset: 3px;
+}
+
+.how-to-video {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: min(46dvh, 420px);
+  aspect-ratio: 9 / 16;
+  justify-self: center;
+  border: var(--line);
+  border-radius: 16px;
+  background: var(--ink);
+  object-fit: cover;
+}
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  display: grid;
+  gap: 8px;
+}
+
+.steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 10px;
+  align-items: start;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.steps li::before {
+  content: counter(step);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: var(--line);
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 900;
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+}
+
+.steps li.squish::before {
+  background: var(--squish);
+  color: #fff;
+}
+
+.steps li.squeak::before {
+  background: var(--squeak);
+  color: #fff;
+}
+
+.steps strong {
+  color: var(--ink);
+}

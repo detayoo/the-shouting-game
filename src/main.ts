@@ -52,10 +52,7 @@ const params = new URLSearchParams(location.search)
 // Arrow keys: off unless switched on in config.ts (dev can add ?keys to test). Never on phones.
 const touchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches
 const keyboardOn = (KEYBOARD_CONTROLS || (import.meta.env.DEV && params.has('keys'))) && !touchOnly
-if (!keyboardOn) {
-  ui.startKeys.remove()
-  document.querySelector<HTMLElement>('.row')!.style.gridTemplateColumns = '1fr'
-}
+if (!keyboardOn) ui.startKeys.remove()
 
 const voice = new Voice()
 const savedSplit = Number(storage.get('splitHz'))
@@ -301,6 +298,30 @@ $('pause').addEventListener('click', togglePause)
 $('resume').addEventListener('click', resume)
 $('restart').addEventListener('click', () => void startGame(inputMethod))
 $('pause-menu').addEventListener('click', toMenu)
+
+// How to play: a modal with the demo video. Only opens from the menu.
+const howTo = $<HTMLDialogElement>('how-to')
+const howToVideo = $<HTMLVideoElement>('how-to-video')
+$('how-to-open').addEventListener('click', () => {
+  if (typeof howTo.showModal === 'function') howTo.showModal()
+  else howTo.setAttribute('open', '')
+  // The click counts as a user gesture, so the video may start with sound
+  howToVideo.play().catch(() => {})
+  track('how_to_play')
+})
+function closeHowTo() {
+  howToVideo.pause()
+  if (typeof howTo.close === 'function') howTo.close()
+  else howTo.removeAttribute('open')
+}
+$('how-to-close').addEventListener('click', closeHowTo)
+$('how-to-done').addEventListener('click', closeHowTo)
+// Esc closes the dialog natively; make sure the video stops too
+howTo.addEventListener('close', () => howToVideo.pause())
+// Tap outside the panel to close
+howTo.addEventListener('click', (e) => {
+  if (e.target === howTo) closeHowTo()
+})
 
 $('calibrate').addEventListener('click', async () => {
   setNote('')
